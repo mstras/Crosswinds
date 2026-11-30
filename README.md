@@ -181,7 +181,7 @@ root/etc/s6-overlay/s6-rc.d/  svc-aircast, svc-airupnp, svc-dashboard + log-* pi
 
 ## Changelog
 
-**Unreleased:** Optional sign-in page for the dashboard (`DASHBOARD_PASSWORD`), with signed session cookies, "keep me signed in", lockout after repeated failures, CSRF protection and a sign-out button. Without a password, the dashboard shows a banner warning that it is open.
+**v1.1.0 (2026-11-30):** Optional sign-in page for the dashboard (`DASHBOARD_PASSWORD`), with signed session cookies, "keep me signed in", lockout after repeated failures, CSRF protection and a sign-out button. Without a password, the dashboard shows a banner warning that it is open.
 
 **v1.0.0 (2026-11-30):** First release of ui-airconnect as a new fork
 - New web dashboard with service status, bridged and available devices, live play state, and logs; JSON API; Docker healthcheck.
