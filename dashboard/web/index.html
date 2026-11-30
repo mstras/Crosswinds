@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AirConnect</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6fed'/%3E%3Cpath d='M9 22h14l-7-8z' fill='white'/%3E%3Cpath d='M8 17a9 9 0 0 1 16 0' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --panel-2: #f9fafb; --line: #e4e7ec;
+    --text: #101828; --muted: #667085; --faint: #98a2b3;
+    --accent: #2f6fed; --accent-soft: #e8efff;
+    --ok: #12a150; --ok-soft: #e3f6ea; --warn: #d97706; --warn-soft: #fdf2e1;
+    --bad: #d92d20; --bad-soft: #fde8e6; --idle: #475467; --idle-soft: #eef0f3;
+    --radius: 14px; --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --panel: #151b23; --panel-2: #1a212b; --line: #262f3b;
+      --text: #e6edf3; --muted: #9aa6b2; --faint: #6b7785;
+      --accent: #5b8def; --accent-soft: #1b2a45;
+      --ok: #3fb950; --ok-soft: #17301f; --warn: #e3a33b; --warn-soft: #33270f;
+      --bad: #f85149; --bad-soft: #3a1715; --idle: #9aa6b2; --idle-soft: #222a35;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 48px; }
+
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
+  .logo { width: 40px; height: 40px; border-radius: 11px; background: var(--accent);
+    display: grid; place-items: center; flex: none; }
+  .title h1 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
+  .title p { margin: 0; color: var(--muted); font-size: 13px; }
+  .spacer { flex: 1; }
+  .updated { color: var(--muted); font-size: 12px; }
+
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px;
+    font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.idle { background: var(--idle-soft); color: var(--idle); }
+  .pill.accent { background: var(--accent-soft); color: var(--accent); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+  .dot.live { animation: pulse 1.6s ease-out infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 currentColor; } 70% { box-shadow: 0 0 0 6px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px 16px; box-shadow: var(--shadow); }
+  .stat .label { color: var(--muted); font-size: 12.5px; }
+  .stat .value { font-size: 28px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; margin-top: 2px;
+    font-variant-numeric: tabular-nums; }
+
+  .services { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .svc { padding: 16px 18px; }
+  .svc-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .svc-head h2 { margin: 0; font-size: 15px; }
+  .svc-head .sub { color: var(--muted); font-size: 12.5px; }
+  .kv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 14px; }
+  .kv div span { display: block; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; }
+  .kv div b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .args { margin-top: 12px; font-family: var(--mono); font-size: 12px; color: var(--muted);
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px;
+    overflow-x: auto; white-space: nowrap; }
+
+  .section-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .section-head h2 { margin: 0; font-size: 15px; }
+  .seg { display: inline-flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 2px; }
+  .seg button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; padding: 5px 10px;
+    border-radius: 7px; cursor: pointer; }
+  .seg button.on { background: var(--panel); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
+  input[type=search], select { font: inherit; font-size: 13px; color: var(--text); background: var(--panel-2);
+    border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; }
+  input[type=search] { width: 200px; }
+  .btn { font: inherit; font-size: 13px; font-weight: 600; border-radius: 9px; padding: 6px 12px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn:disabled { opacity: .55; cursor: default; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+    font-weight: 600; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  td { padding: 11px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  .dname { font-weight: 600; }
+  .dsub { color: var(--muted); font-size: 12.5px; }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px;
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
+  .empty { padding: 36px 16px; text-align: center; color: var(--muted); }
+
+  details.logs { margin-top: 18px; }
+  details.logs summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; padding: 14px 16px; }
+  details.logs summary::-webkit-details-marker { display: none; }
+  details.logs summary h2 { margin: 0; font-size: 15px; }
+  details.logs summary .chev { transition: transform .15s; color: var(--muted); }
+  details.logs[open] summary .chev { transform: rotate(90deg); }
+  details.logs[open] summary { border-bottom: 1px solid var(--line); }
+  pre.log { margin: 0; padding: 12px 16px; max-height: 420px; overflow: auto; font: 12px/1.55 var(--mono);
+    color: var(--text); background: var(--panel-2); border-radius: 0 0 var(--radius) var(--radius); white-space: pre-wrap; word-break: break-word; }
+  pre.log .t { color: var(--faint); }
+
+  .banner { display: none; margin-bottom: 16px; padding: 10px 14px; border-radius: 10px; background: var(--bad-soft); color: var(--bad); font-weight: 600; }
+  footer { margin-top: 26px; color: var(--faint); font-size: 12px; text-align: center; }
+
+  @media (max-width: 860px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .services { grid-template-columns: 1fr; }
+    .kv { grid-template-columns: repeat(2, 1fr); }
+    .hide-sm { display: none; }
+    input[type=search] { width: 100%; order: 10; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6 19h12l-6-7z" fill="#fff"/><path d="M4.5 14.5a8.5 8.5 0 0 1 15 0" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M8 13a4.6 4.6 0 0 1 8 0" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/></svg>
+    </div>
+    <div class="title">
+      <h1>AirConnect</h1>
+      <p id="subtitle">AirPlay bridge for Chromecast, UPnP &amp; Sonos</p>
+    </div>
+    <div class="spacer"></div>
+    <span class="updated" id="updated"></span>
+    <span class="pill idle" id="overall"><span class="dot"></span>Connecting…</span>
+  </header>
+
+  <div class="banner" id="banner">Can't reach the dashboard API. Retrying…</div>
+
+  <div class="stats">
+    <div class="stat"><div class="label">Bridged to AirPlay</div><div class="value" id="s-bridged">–</div></div>
+    <div class="stat"><div class="label">Playing now</div><div class="value" id="s-playing">–</div></div>
+    <div class="stat"><div class="label">Found on network</div><div class="value" id="s-network">–</div></div>
+    <div class="stat"><div class="label">Not bridged</div><div class="value" id="s-unbridged">–</div></div>
+  </div>
+
+  <div class="services" id="services"></div>
+
+  <div class="card">
+    <div class="section-head">
+      <h2>Devices</h2>
+      <div class="seg" id="filters">
+        <button data-f="all" class="on">All</button>
+        <button data-f="bridged">Bridged</button>
+        <button data-f="playing">Playing</button>
+        <button data-f="unbridged">Not bridged</button>
+      </div>
+      <div class="spacer"></div>
+      <input type="search" id="q" placeholder="Search devices" aria-label="Search devices">
+      <button class="btn" id="scan">Scan network</button>
+    </div>
+    <table>
+      <thead><tr>
+        <th>Device</th><th>Status</th><th class="hide-sm">Type</th><th class="hide-sm">Address</th><th>Last activity</th>
+      </tr></thead>
+      <tbody id="devices"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody>
+    </table>
+  </div>
+
+  <details class="card logs" id="logs">
+    <summary>
+      <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h2>Logs</h2>
+      <div class="spacer"></div>
+      <select id="log-svc" aria-label="Log source" onclick="event.stopPropagation()">
+        <option value="aircast">AirCast</option>
+        <option value="airupnp">AirUPnP</option>
+      </select>
+    </summary>
+    <pre class="log" id="log-body">No log lines yet.</pre>
+  </details>
+
+  <footer id="footer"></footer>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+  let state = null, filter = "all", query = "";
+
+  const ago = (iso) => {
+    if (!iso) return "—";
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 10) return "just now";
+    if (s < 60) return Math.floor(s) + "s ago";
+    if (s < 3600) return Math.floor(s / 60) + "m ago";
+    if (s < 86400) return Math.floor(s / 3600) + "h ago";
+    return Math.floor(s / 86400) + "d ago";
+  };
+  const dur = (sec) => {
+    if (!sec) return "—";
+    const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+    if (d) return `${d}d ${h}h`;
+    if (h) return `${h}h ${m}m`;
+    return `${m || 0}m ${Math.floor(sec % 60)}s`;
+  };
+  const mem = (kb) => !kb ? "—" : kb > 1024 ? (kb / 1024).toFixed(1) + " MB" : kb + " KB";
+
+  const STATUS = {
+    playing:    ["ok", "Playing", true],
+    connecting: ["accent", "Connecting", true],
+    paused:     ["warn", "Paused", false],
+    idle:       ["accent", "Ready", false],
+    unbridged:  ["idle", "Not bridged", false],
+  };
+  const KIND = { cast: "Chromecast", upnp: "UPnP / Sonos" };
+
+  function renderServices(s) {
+    $("services").innerHTML = s.services.map(svc => {
+      let cls = "bad", label = "Stopped", live = false;
+      if (!svc.enabled) { cls = "idle"; label = "Disabled"; }
+      else if (svc.process.running) { cls = "ok"; label = "Running"; live = true; }
+      const p = svc.process;
+      return `<div class="card svc">
+        <div class="svc-head">
+          <div><h2>${esc(svc.label)}</h2><div class="sub">${esc(svc.description)}</div></div>
+          <div class="spacer"></div>
+          <span class="pill ${cls}"><span class="dot ${live ? "live" : ""}"></span>${label}</span>
+        </div>
+        <div class="kv">
+          <div><span>Bridged</span><b>${svc.enabled ? svc.bridged : "—"}</b></div>
+          <div><span>Playing</span><b>${svc.enabled ? svc.playing : "—"}</b></div>
+          <div><span>Uptime</span><b>${p.running ? dur(p.uptime_seconds) : "—"}</b></div>
+          <div><span>Memory</span><b>${p.running ? mem(p.rss_kb) : "—"}</b></div>
+        </div>
+        ${svc.enabled ? `<div class="args" title="Launch arguments">${esc(svc.args)}${p.pid ? `  ·  pid ${p.pid}` : ""}${svc.restarts ? `  ·  ${svc.restarts} restart${svc.restarts > 1 ? "s" : ""}` : ""}</div>`
+                      : `<div class="args">Disabled with ${svc.key.toUpperCase()}_VAR=kill</div>`}
+      </div>`;
+    }).join("");
+  }
+
+  function renderDevices(s) {
+    const rows = s.devices.filter(d => {
+      if (filter === "bridged" && !d.bridged) return false;
+      if (filter === "playing" && d.state !== "playing") return false;
+      if (filter === "unbridged" && d.bridged) return false;
+      if (query) {
+        const hay = [d.name, d.ip, d.model, d.manufacturer, d.airplay_name].join(" ").toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+    if (!rows.length) {
+      const msg = s.devices.length ? "No devices match this filter."
+        : "No devices yet. AirConnect announces devices as it finds them; this can take up to a minute after startup.";
+      $("devices").innerHTML = `<tr><td colspan="5" class="empty">${msg}</td></tr>`;
+      return;
+    }
+    $("devices").innerHTML = rows.map(d => {
+      const [cls, label, live] = STATUS[d.state] || STATUS.idle;
+      const sub = d.bridged
+        ? (d.airplay_name ? `AirPlay: ${esc(d.airplay_name)}` : "Available in AirPlay")
+        : (d.on_network ? "Seen on network, no AirPlay bridge" : "");
+      const model = [d.manufacturer, d.model].filter(Boolean).join(" ");
+      const when = d.bridged ? (d.last_event || d.added) : d.last_seen;
+      return `<tr>
+        <td><div class="dname">${esc(d.name)}</div><div class="dsub">${sub}${model ? ` · ${esc(model)}` : ""}</div></td>
+        <td><span class="pill ${cls}"><span class="dot ${live ? "live" : ""}"></span>${label}</span></td>
+        <td class="hide-sm"><span class="tag">${KIND[d.kind] || esc(d.kind)}</span></td>
+        <td class="hide-sm mono">${esc(d.ip || "—")}${d.port ? `<span class="dsub">:${d.port}</span>` : ""}</td>
+        <td class="dsub">${ago(when)}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  function render(s) {
+    state = s;
+    const enabled = s.services.filter(x => x.enabled);
+    const running = enabled.filter(x => x.process.running);
+    const o = $("overall");
+    if (!enabled.length) { o.className = "pill idle"; o.innerHTML = `<span class="dot"></span>All services disabled`; }
+    else if (running.length === enabled.length) { o.className = "pill ok"; o.innerHTML = `<span class="dot live"></span>Active`; }
+    else if (running.length) { o.className = "pill warn"; o.innerHTML = `<span class="dot"></span>Degraded`; }
+    else { o.className = "pill bad"; o.innerHTML = `<span class="dot"></span>Not running`; }
+
+    $("s-bridged").textContent = s.summary.bridged;
+    $("s-playing").textContent = s.summary.playing;
+    $("s-network").textContent = s.discovery.enabled ? s.summary.on_network : "off";
+    $("s-unbridged").textContent = s.discovery.enabled ? s.summary.not_bridged : "—";
+    $("subtitle").textContent = `${s.hostname || "AirPlay bridge"}${s.airconnect_version ? " · AirConnect " + s.airconnect_version : ""}`;
+
+    const scan = $("scan");
+    scan.disabled = !s.discovery.enabled || s.discovery.scanning;
+    scan.textContent = s.discovery.scanning ? "Scanning…" : "Scan network";
+    scan.title = s.discovery.enabled ? (s.discovery.last_scan ? "Last scan " + ago(s.discovery.last_scan) : "") : "Discovery disabled (DISCOVERY_INTERVAL=0)";
+
+    renderServices(s);
+    renderDevices(s);
+    $("footer").textContent = `Dashboard ${s.dashboard_version}` +
+      (s.discovery.enabled ? ` · network scan every ${s.discovery.interval_seconds}s` + (s.discovery.last_scan ? `, last ${ago(s.discovery.last_scan)}` : "") : " · network scan disabled");
+  }
+
+  async function refresh() {
+    try {
+      const r = await fetch("api/status", { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      render(await r.json());
+      $("banner").style.display = "none";
+      $("updated").textContent = "Updated " + new Date().toLocaleTimeString();
+    } catch (e) {
+      $("banner").style.display = "block";
+      const o = $("overall"); o.className = "pill bad"; o.innerHTML = `<span class="dot"></span>Unreachable`;
+    }
+    if ($("logs").open) loadLogs();
+  }
+
+  async function loadLogs() {
+    const body = $("log-body");
+    const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+    try {
+      const r = await fetch("api/logs?lines=300&service=" + encodeURIComponent($("log-svc").value), { cache: "no-store" });
+      const data = await r.json();
+      body.innerHTML = data.lines.length
+        ? data.lines.map(l => `<span class="t">${new Date(l.time).toLocaleTimeString()}</span>  ${esc(l.text)}`).join("\n")
+        : "No log lines yet.";
+      if (nearBottom) body.scrollTop = body.scrollHeight;
+    } catch (e) { body.textContent = "Could not load logs."; }
+  }
+
+  $("filters").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    filter = b.dataset.f;
+    document.querySelectorAll("#filters button").forEach(x => x.classList.toggle("on", x === b));
+    if (state) renderDevices(state);
+  });
+  $("q").addEventListener("input", (e) => { query = e.target.value.trim().toLowerCase(); if (state) renderDevices(state); });
+  $("scan").addEventListener("click", async () => {
+    $("scan").disabled = true; $("scan").textContent = "Scanning…";
+    try { await fetch("api/scan", { method: "POST" }); } catch (e) {}
+    setTimeout(refresh, 4500);
+  });
+  $("logs").addEventListener("toggle", () => { if ($("logs").open) loadLogs(); });
+  $("log-svc").addEventListener("change", loadLogs);
+
+  refresh();
+  setInterval(refresh, 3000);
+})();
+</script>
+</body>
+</html>
