@@ -2,5 +2,6 @@
 .gitignore
 .github
 .gitattributes
-READMETEMPLATE.md
-README.md
+*.md
+!THIRD_PARTY_NOTICES.md
+docs

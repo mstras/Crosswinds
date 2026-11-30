@@ -1,16 +1,26 @@
 #!/usr/bin/with-contenv bash
+# shellcheck shell=bash
+# Long-running aircast service. stdout/stderr are piped to log-aircast, which
+# writes them to /var/log/airconnect/aircast (read by the dashboard) and
+# echoes them to the container log.
+exec 2>&1
 
-echo "[AirConnect-AIRCAST] Launching AIRCAST ..."
-# Check for VAR - default, kill, custom
-if [ -z "$AIRCAST_VAR" ]; then
-  echo "[AirConnect-AIRCAST] AIRCAST_VAR is NOT present, launching with standard launch variables"
-  exec /usr/bin/aircast-docker -Z
-elif [ "$AIRCAST_VAR" = "kill" ]; then
-  echo "[AirConnect-AIRCAST] AIRCAST_VAR set to kill, skipping aircast service launch"
-  exit 0
-else
-  echo "[AirConnect-AIRCAST] AIRCAST_VAR is present, launching with custom launch variables: $AIRCAST_VAR"
-  exec /usr/bin/aircast-docker -Z $AIRCAST_VAR
+TAG="[AirConnect-AIRCAST]"
+echo "${TAG} Launching AIRCAST ..."
+
+if [[ "${AIRCAST_VAR:-}" == "kill" ]]; then
+  # Normally removed from the service bundle by /app/init.sh; stay idle so
+  # s6 does not restart-loop if that did not happen for some reason.
+  echo "${TAG} AIRCAST_VAR=kill, service disabled"
+  exec sleep infinity
 fi
 
-echo "[AirConnect-AIRCAST] AIRCAST launch sequence complete ..."
+if [[ -z "${AIRCAST_VAR:-}" ]]; then
+  echo "${TAG} AIRCAST_VAR not set, using default arguments"
+  exec /usr/bin/aircast-docker -Z
+fi
+
+echo "${TAG} Using custom arguments: ${AIRCAST_VAR}"
+# Split on whitespace (without glob expansion) so several flags can be passed.
+read -r -a args <<< "${AIRCAST_VAR}"
+exec /usr/bin/aircast-docker -Z "${args[@]}"

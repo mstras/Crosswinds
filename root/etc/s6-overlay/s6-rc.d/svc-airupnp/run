@@ -1,16 +1,26 @@
 #!/usr/bin/with-contenv bash
+# shellcheck shell=bash
+# Long-running airupnp service. stdout/stderr are piped to log-airupnp, which
+# writes them to /var/log/airconnect/airupnp (read by the dashboard) and
+# echoes them to the container log.
+exec 2>&1
 
-echo "[AirConnect-AIRUPNP] Launching AIRUPNP ..."
-# Check for VAR - default, kill, custom
-if [ -z "$AIRUPNP_VAR" ]; then
-  echo "[AirConnect-AIRUPNP] AIRUPNP_VAR is NOT present, launching with standard launch variables"
-  exec /usr/bin/airupnp-docker -Z -l 1000:2000
-elif [ "$AIRUPNP_VAR" = "kill" ]; then
-  echo "[AirConnect-AIRUPNP] AIRUPNP_VAR set to kill, skipping AIRUPNP service launch"
-  exit 0
-else
-  echo "[AirConnect-AIRUPNP] AIRUPNP_VAR is present, launching with custom launch variables: $AIRUPNP_VAR"
-  exec /usr/bin/airupnp-docker -Z $AIRUPNP_VAR
+TAG="[AirConnect-AIRUPNP]"
+echo "${TAG} Launching AIRUPNP ..."
+
+if [[ "${AIRUPNP_VAR:-}" == "kill" ]]; then
+  # Normally removed from the service bundle by /app/init.sh; stay idle so
+  # s6 does not restart-loop if that did not happen for some reason.
+  echo "${TAG} AIRUPNP_VAR=kill, service disabled"
+  exec sleep infinity
 fi
 
-echo "[AirConnect-AIRUPNP] AIRUPNP launch sequence complete ..."
+if [[ -z "${AIRUPNP_VAR:-}" ]]; then
+  echo "${TAG} AIRUPNP_VAR not set, using default arguments"
+  exec /usr/bin/airupnp-docker -Z -l 1000:2000
+fi
+
+echo "${TAG} Using custom arguments: ${AIRUPNP_VAR}"
+# Split on whitespace (without glob expansion) so several flags can be passed.
+read -r -a args <<< "${AIRUPNP_VAR}"
+exec /usr/bin/airupnp-docker -Z "${args[@]}"

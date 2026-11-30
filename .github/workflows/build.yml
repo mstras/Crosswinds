@@ -1,0 +1,128 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*.*.*"]
+    paths-ignore: ["**.md"]
+  pull_request:
+    paths-ignore: ["**.md"]
+  schedule:
+    # Weekly rebuild picks up new AirConnect releases and base-image patches.
+    - cron: "17 2 * * 6"
+  workflow_dispatch:
+    inputs:
+      airconnect_version:
+        description: "AirConnect release tag to bundle (empty = latest)"
+        required: false
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: dashboard/go.mod
+          cache-dependency-path: dashboard/go.mod
+
+      - name: gofmt / vet / test
+        working-directory: dashboard
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then echo "Needs gofmt: $unformatted"; exit 1; fi
+          go vet ./...
+          go test -race ./...
+
+      - name: shellcheck
+        run: shellcheck root/app/init.sh root/etc/s6-overlay/s6-rc.d/*/run
+
+      - name: hadolint
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: Dockerfile
+
+  image:
+    needs: lint-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve AirConnect version
+        id: ac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.airconnect_version }}
+        run: |
+          version="${REQUESTED}"
+          if [ -z "${version}" ]; then
+            version="$(gh release view --repo philippe44/AirConnect --json tagName --jq .tagName)"
+          fi
+          echo "AirConnect ${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          # Version reported by the dashboard: the release tag, or the short SHA.
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "app_version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "app_version=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            # Releases (git tag v1.2.3) -> v1.2.3, v1.2, v1, latest
+            type=semver,pattern=v{{version}}
+            type=semver,pattern=v{{major}}.{{minor}}
+            type=semver,pattern=v{{major}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            # Default branch -> latest + bare AirConnect version (e.g. 1.12.4)
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.ac.outputs.version }},enable={{is_default_branch}}
+            type=ref,event=branch,enable=${{ github.ref_name != github.event.repository.default_branch }}
+            type=ref,event=pr
+            type=sha,format=short
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            AIRCONNECT_VERSION=${{ steps.ac.outputs.version }}
+            VCS_REF=${{ steps.ac.outputs.app_version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true
