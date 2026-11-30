@@ -54,6 +54,7 @@ type config struct {
 	ProcRoot  string
 	Interval  time.Duration
 	VersionAt string
+	Secret    string
 }
 
 func loadConfig() config {
@@ -64,6 +65,7 @@ func loadConfig() config {
 		ProcRoot:  envStr("PROC_ROOT", "/proc"),
 		Interval:  time.Duration(envInt("DISCOVERY_INTERVAL", 60)) * time.Second,
 		VersionAt: envStr("AIRCONNECT_VERSION_FILE", "/app/AIRCONNECT_VERSION"),
+		Secret:    envStr("DASHBOARD_SECRET_FILE", "/config/.dashboard-secret"),
 	}
 	if c.Interval > 0 && c.Interval < 10*time.Second {
 		c.Interval = 10 * time.Second
@@ -136,6 +138,7 @@ func healthcheck(c config) int {
 
 type App struct {
 	cfg       config
+	auth      *Auth
 	logs      map[string]*ServiceLog
 	discovery *Discovery
 	hostname  string
@@ -143,7 +146,12 @@ type App struct {
 }
 
 func serve(c config) {
-	app := &App{cfg: c, logs: map[string]*ServiceLog{}, discovery: NewDiscovery(c.Interval)}
+	app := &App{cfg: c, auth: NewAuth(c.Secret), logs: map[string]*ServiceLog{}, discovery: NewDiscovery(c.Interval)}
+	if app.auth.Enabled {
+		log.Printf("sign-in required (user %q)", app.auth.username)
+	} else {
+		log.Printf("WARNING: no DASHBOARD_PASSWORD set; the dashboard is open to anyone on the network")
+	}
 	app.hostname, _ = os.Hostname()
 	if b, err := os.ReadFile(c.VersionAt); err == nil {
 		app.acVersion = strings.TrimSpace(string(b))
@@ -193,10 +201,14 @@ func (a *App) followLogs(ctx context.Context) {
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
-	mux.Handle("GET /", http.FileServerFS(static))
-	mux.HandleFunc("GET /api/status", a.handleStatus)
-	mux.HandleFunc("GET /api/logs", a.handleLogs)
-	mux.HandleFunc("POST /api/scan", a.handleScan)
+	req := a.auth.Require
+	mux.Handle("GET /", req(http.FileServerFS(static)))
+	mux.Handle("GET /api/status", req(http.HandlerFunc(a.handleStatus)))
+	mux.Handle("GET /api/logs", req(http.HandlerFunc(a.handleLogs)))
+	mux.Handle("POST /api/scan", req(http.HandlerFunc(a.handleScan)))
+	mux.HandleFunc("GET /login", a.auth.handleLoginPage)
+	mux.HandleFunc("POST /login", a.auth.handleLogin)
+	mux.HandleFunc("POST /logout", a.auth.handleLogout)
 	mux.HandleFunc("GET /healthz", a.handleHealth)
 	return securityHeaders(mux)
 }
@@ -204,8 +216,9 @@ func (a *App) routes() http.Handler {
 func securityHeaders(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'")
 		h.ServeHTTP(w, r)
 	})
 }
@@ -250,8 +263,14 @@ type Summary struct {
 	NotBridged int `json:"not_bridged"`
 }
 
+type AuthInfo struct {
+	Enabled bool   `json:"enabled"`
+	User    string `json:"user,omitempty"`
+}
+
 type Status struct {
 	GeneratedAt       time.Time         `json:"generated_at"`
+	Auth              AuthInfo          `json:"auth"`
 	Hostname          string            `json:"hostname"`
 	AirConnectVersion string            `json:"airconnect_version,omitempty"`
 	DashboardVersion  string            `json:"dashboard_version"`
@@ -391,8 +410,10 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func (a *App) handleStatus(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, a.buildStatus())
+func (a *App) handleStatus(w http.ResponseWriter, r *http.Request) {
+	st := a.buildStatus()
+	st.Auth = AuthInfo{Enabled: a.auth.Enabled, User: a.auth.User(r)}
+	writeJSON(w, http.StatusOK, st)
 }
 
 func (a *App) handleLogs(w http.ResponseWriter, r *http.Request) {
@@ -409,7 +430,11 @@ func (a *App) handleLogs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"service": svc, "lines": l.Tail(n)})
 }
 
-func (a *App) handleScan(w http.ResponseWriter, _ *http.Request) {
+func (a *App) handleScan(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross-origin request rejected"})
+		return
+	}
 	if !a.discovery.Enabled() {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "discovery is disabled (DISCOVERY_INTERVAL=0)"})
 		return
@@ -418,11 +443,16 @@ func (a *App) handleScan(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "scan started"})
 }
 
-func (a *App) handleHealth(w http.ResponseWriter, _ *http.Request) {
+// handleHealth stays public for monitoring; details only for signed-in users.
+func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
 	st := a.buildStatus()
 	code := http.StatusOK
 	if !st.Healthy {
 		code = http.StatusServiceUnavailable
+	}
+	if a.auth.Enabled && a.auth.User(r) == "" {
+		writeJSON(w, code, map[string]any{"healthy": st.Healthy})
+		return
 	}
 	writeJSON(w, code, map[string]any{"healthy": st.Healthy, "services": st.Services})
 }
