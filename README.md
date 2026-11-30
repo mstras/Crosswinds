@@ -4,7 +4,15 @@
 
 [AirConnect](https://github.com/philippe44/AirConnect) by [philippe44](https://github.com/philippe44) in a container, with a **web dashboard** on top. AirConnect lets you send AirPlay audio to Chromecast, UPnP/DLNA and Sonos devices. The dashboard shows whether the bridge is running and which devices are connected, playing, or available on your network.
 
-This is a fork of [1activegeek/docker-airconnect](https://github.com/1activegeek/docker-airconnect). All credit for the original container goes to its author, and all credit for AirConnect itself goes to philippe44.
+## About this fork
+
+**ui-airconnect is a new, independently maintained project.** It is not the original `1activegeek/airconnect` image, and it is not maintained by its author. Report issues here, not upstream.
+
+It began as a fork of [**docker-airconnect**](https://github.com/1activegeek/docker-airconnect) by [Shawn Mix (1activegeek)](https://github.com/1activegeek). For years that project was a reliable, always-current AirConnect image. Its contributors brought it to s6-overlay v3 and multi-arch builds, including [vandemjh](https://github.com/vandemjh), who refactored it to the s6 launch format. The `AIRCAST_VAR` / `AIRUPNP_VAR` / `kill` interface comes from that project and is kept here, so existing compose files keep working. If you find this useful, consider [supporting the original author](https://ko-fi.com/shawnmix) too.
+
+The bridge itself is [**AirConnect**](https://github.com/philippe44/AirConnect) by [philippe44](https://github.com/philippe44). This image only packages his prebuilt binaries. Bugs in how AirPlay audio reaches your speakers belong in his repository.
+
+What's different here: a web dashboard, a healthcheck, image tags that match the bundled AirConnect version, a rewritten build and CI, and images published to GHCR (`ghcr.io/mstras/ui-airconnect`) instead of Docker Hub.
 
 ![Dashboard](docs/dashboard.png)
 
@@ -153,4 +161,17 @@ root/etc/s6-overlay/s6-rc.d/  svc-aircast, svc-airupnp, svc-dashboard + log-* pi
 - s6: each service now has a logger pipeline, depends on `init-services`, and drops the unused `up` files. `AIRCAST_VAR=kill` and `AIRUPNP_VAR=kill` can now both be set (previously only one took effect). LinuxServer docker-mods keep working.
 - CI: one workflow pushing to GHCR with `GITHUB_TOKEN`, using metadata/build-push actions, GHA cache, SBOM and provenance. Added lint and test jobs (gofmt, vet, `go test -race`, shellcheck, hadolint) and Dependabot. The unsafe `pull_request_target` workflow, which ran PR code with Docker Hub secrets, has been removed.
 
-Earlier history is in the [upstream repository](https://github.com/1activegeek/docker-airconnect#changelog).
+Changes before the fork (2021–2025) are in the [original project's changelog](https://github.com/1activegeek/docker-airconnect#changelog).
+
+## License
+
+ui-airconnect's own code (the dashboard, Dockerfile, s6 services, scripts and docs) is released under the [MIT License](LICENSE).
+
+The image also includes third-party software that keeps its own license:
+
+| Component | License |
+| --- | --- |
+| [AirConnect](https://github.com/philippe44/AirConnect) binaries (`aircast`, `airupnp`) | MIT, © philippe44 |
+| [LinuxServer.io Ubuntu base image](https://github.com/linuxserver/docker-baseimage-ubuntu) (s6-overlay, Ubuntu packages) | GPL-3.0 for the base image; bundled packages under their own licenses |
+
+The original [docker-airconnect](https://github.com/1activegeek/docker-airconnect) repository has no license file, so this project's MIT License covers only the work done in this fork. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details. Both files are also included in the image at `/usr/share/doc/ui-airconnect/`.

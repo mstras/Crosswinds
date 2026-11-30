@@ -60,6 +60,7 @@ ARG VCS_REF
 LABEL org.opencontainers.image.title="ui-airconnect" \
       org.opencontainers.image.description="AirConnect (AirPlay to Chromecast/UPnP/Sonos) with a status dashboard" \
       org.opencontainers.image.source="https://github.com/mstras/ui-airconnect" \
+      org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.revision="${VCS_REF}"
 
 # S6_STAGE2_HOOK: our hook disables services, then chains to /docker-mods.
@@ -78,6 +79,7 @@ COPY --from=airconnect /out/aircast-docker /out/airupnp-docker /usr/bin/
 COPY --from=airconnect /out/AIRCONNECT_VERSION /app/AIRCONNECT_VERSION
 COPY --from=dashboard /out/airconnect-dashboard /app/airconnect-dashboard
 COPY root/ /
+COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/ui-airconnect/
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD ["/app/airconnect-dashboard", "healthcheck"]
