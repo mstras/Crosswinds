@@ -106,8 +106,9 @@ See the [AirConnect README](https://github.com/philippe44/AirConnect) for the fu
 
 | Tag | Meaning |
 | --- | --- |
-| `latest` | Newest AirConnect release, rebuilt weekly from `master` |
-| `1.12.4` (etc.) | Pinned to that exact AirConnect release |
+| `latest` | Newest ui-airconnect release with the newest AirConnect, rebuilt weekly from `master` |
+| `v1.0.0`, `v1.0`, `v1` | ui-airconnect releases (this project's version, with a `v` prefix) |
+| `1.12.4` (etc.) | Pinned to that exact AirConnect release (AirConnect's version, no prefix) |
 | `<branch>` / `pr-N` / `sha-xxxxxxx` | Development builds |
 
 To build a specific AirConnect release, run the **Build** workflow manually and fill in `airconnect_version`, or build it locally:
@@ -155,7 +156,7 @@ root/etc/s6-overlay/s6-rc.d/  svc-aircast, svc-airupnp, svc-dashboard + log-* pi
 
 ## Changelog
 
-**2026-11-30:** Fork modernization
+**v1.0.0 (2026-11-30):** First release of ui-airconnect as a new fork
 - New web dashboard with service status, bridged and available devices, live play state, and logs; JSON API; Docker healthcheck.
 - Dockerfile is now multi-stage. The requested AirConnect version is actually honored, so version tags match their binaries. Removed `libssl-dev` and `unzip` from the runtime image and clean apt lists. Base image now comes from `ghcr.io/linuxserver/baseimage-ubuntu:noble`.
 - s6: each service now has a logger pipeline, depends on `init-services`, and drops the unused `up` files. `AIRCAST_VAR=kill` and `AIRUPNP_VAR=kill` can now both be set (previously only one took effect). LinuxServer docker-mods keep working.

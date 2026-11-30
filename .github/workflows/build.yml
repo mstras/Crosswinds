@@ -3,6 +3,7 @@ name: Build
 on:
   push:
     branches: ["**"]
+    tags: ["v*.*.*"]
     paths-ignore: ["**.md"]
   pull_request:
     paths-ignore: ["**.md"]
@@ -74,7 +75,12 @@ jobs:
           fi
           echo "AirConnect ${version}"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          # Version reported by the dashboard: the release tag, or the short SHA.
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "app_version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "app_version=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
@@ -85,6 +91,12 @@ jobs:
         with:
           images: ${{ env.IMAGE }}
           tags: |
+            # Releases (git tag v1.2.3) -> v1.2.3, v1.2, v1, latest
+            type=semver,pattern=v{{version}}
+            type=semver,pattern=v{{major}}.{{minor}}
+            type=semver,pattern=v{{major}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            # Default branch -> latest + bare AirConnect version (e.g. 1.12.4)
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=${{ steps.ac.outputs.version }},enable={{is_default_branch}}
             type=ref,event=branch,enable=${{ github.ref_name != github.event.repository.default_branch }}
@@ -109,7 +121,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             AIRCONNECT_VERSION=${{ steps.ac.outputs.version }}
-            VCS_REF=${{ steps.ac.outputs.short_sha }}
+            VCS_REF=${{ steps.ac.outputs.app_version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: mode=max
