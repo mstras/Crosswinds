@@ -106,6 +106,15 @@
     color: var(--text); background: var(--panel-2); border-radius: 0 0 var(--radius) var(--radius); white-space: pre-wrap; word-break: break-word; }
   pre.log .t { color: var(--faint); }
 
+  .user { display: none; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+  .user .avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+    display: grid; place-items: center; font-weight: 700; font-size: 12px; text-transform: uppercase; }
+  .user form { margin: 0; }
+  .btn.ghost { padding: 5px 10px; font-size: 12.5px; }
+  .notice { display: none; margin-bottom: 16px; padding: 10px 14px; border-radius: 10px; background: var(--warn-soft);
+    color: var(--warn); font-size: 13px; }
+  .notice b { font-weight: 650; }
+  .notice code { font-family: var(--mono); font-size: 12px; }
   .banner { display: none; margin-bottom: 16px; padding: 10px 14px; border-radius: 10px; background: var(--bad-soft); color: var(--bad); font-weight: 600; }
   footer { margin-top: 26px; color: var(--faint); font-size: 12px; text-align: center; }
 
@@ -131,7 +140,17 @@
     <div class="spacer"></div>
     <span class="updated" id="updated"></span>
     <span class="pill idle" id="overall"><span class="dot"></span>Connecting…</span>
+    <div class="user" id="user">
+      <span class="avatar" id="user-initial" aria-hidden="true"></span>
+      <span id="user-name"></span>
+      <form method="post" action="/logout"><button class="btn ghost" type="submit">Sign out</button></form>
+    </div>
   </header>
+
+  <div class="notice" id="noauth">
+    <b>This dashboard is not password-protected.</b> Anyone on your network can open it.
+    Set <code>DASHBOARD_PASSWORD</code> on the container to require sign-in.
+  </div>
 
   <div class="banner" id="banner">Can't reach the dashboard API. Retrying…</div>
 
@@ -274,6 +293,13 @@
 
   function render(s) {
     state = s;
+    const auth = s.auth || {};
+    $("noauth").style.display = auth.enabled ? "none" : "block";
+    if (auth.enabled && auth.user) {
+      $("user").style.display = "flex";
+      $("user-name").textContent = auth.user;
+      $("user-initial").textContent = auth.user.charAt(0);
+    }
     const enabled = s.services.filter(x => x.enabled);
     const running = enabled.filter(x => x.process.running);
     const o = $("overall");
@@ -302,6 +328,7 @@
   async function refresh() {
     try {
       const r = await fetch("api/status", { cache: "no-store" });
+      if (r.status === 401) { location.href = "/login"; return; }
       if (!r.ok) throw new Error(r.status);
       render(await r.json());
       $("banner").style.display = "none";
@@ -318,6 +345,7 @@
     const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
     try {
       const r = await fetch("api/logs?lines=300&service=" + encodeURIComponent($("log-svc").value), { cache: "no-store" });
+      if (r.status === 401) { location.href = "/login"; return; }
       const data = await r.json();
       body.innerHTML = data.lines.length
         ? data.lines.map(l => `<span class="t">${new Date(l.time).toLocaleTimeString()}</span>  ${esc(l.text)}`).join("\n")
@@ -335,7 +363,10 @@
   $("q").addEventListener("input", (e) => { query = e.target.value.trim().toLowerCase(); if (state) renderDevices(state); });
   $("scan").addEventListener("click", async () => {
     $("scan").disabled = true; $("scan").textContent = "Scanning…";
-    try { await fetch("api/scan", { method: "POST" }); } catch (e) {}
+    try {
+      const r = await fetch("api/scan", { method: "POST" });
+      if (r.status === 401) { location.href = "/login"; return; }
+    } catch (e) {}
     setTimeout(refresh, 4500);
   });
   $("logs").addEventListener("toggle", () => { if ($("logs").open) loadLogs(); });

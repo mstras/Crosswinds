@@ -28,6 +28,7 @@ services:
     network_mode: host
     environment:
       - TZ=America/New_York
+      - DASHBOARD_PASSWORD=change-me   # turns on the sign-in page
       # - DASHBOARD_PORT=8089
       # - AIRUPNP_VAR=kill          # only bridge Chromecast devices
       # - AIRCAST_VAR=-x /config/aircast.xml
@@ -64,11 +65,31 @@ Where the data comes from:
 | `GET /api/status` | Full status as JSON: services, devices, summary, and discovery |
 | `GET /api/logs?service=aircast\|airupnp&lines=N` | Recent log lines |
 | `POST /api/scan` | Start a network scan |
-| `GET /healthz` | `200` when every enabled service is running, `503` otherwise |
+| `GET /login`, `POST /login`, `POST /logout` | Sign-in and sign-out (when a password is set) |
+| `GET /healthz` | `200` when every enabled service is running, `503` otherwise. Always public; details only when signed in |
 
 The image also has a Docker `HEALTHCHECK` (`airconnect-dashboard healthcheck`), so `docker ps` and Dockhand/Portainer show the container as unhealthy if AirConnect dies.
 
-> The dashboard has no authentication. Expose it only on a trusted LAN, or put it behind your reverse proxy's auth.
+### Sign-in
+
+Set `DASHBOARD_PASSWORD` to protect the dashboard with a sign-in page:
+
+```yaml
+    environment:
+      - DASHBOARD_USERNAME=admin        # optional, default "admin"
+      - DASHBOARD_PASSWORD=change-me
+      # or read the password from a Docker secret / file:
+      # - DASHBOARD_PASSWORD_FILE=/run/secrets/airconnect_password
+```
+
+<img src="docs/login.png" alt="Sign-in page" width="520">
+
+- **Sessions:** after signing in you get a signed, `HttpOnly`, `SameSite=Strict` cookie. It lasts 12 hours, or 30 days if you tick "Keep me signed in". The cookie is marked `Secure` when the request came over HTTPS, either directly or through a proxy that sends `X-Forwarded-Proto: https`.
+- **Staying signed in:** the signing key is saved to `/config/.dashboard-secret`, so sessions survive container restarts. Changing the username or password signs everyone out.
+- **Brute-force protection:** after 5 failed attempts, sign-in from that IP is locked for 5 minutes. Cross-site form and API posts are rejected.
+- **Health checks:** `/healthz` stays reachable without signing in so uptime monitors keep working, but it only reports `{"healthy": true|false}` until you sign in. The Docker healthcheck doesn't use HTTP, so it isn't affected.
+
+Without a password, the dashboard stays open and shows a warning banner saying so. Running it behind a reverse proxy with its own auth (Authelia, Authentik, etc.) works either way.
 
 ## Configuration
 
@@ -79,6 +100,10 @@ The image also has a Docker `HEALTHCHECK` (`airconnect-dashboard healthcheck`), 
 | `DASHBOARD_ENABLED` | `true` | Set to `false` to turn off the dashboard |
 | `DASHBOARD_PORT` | `8089` | Dashboard port on the host |
 | `DASHBOARD_BIND` | *(all)* | Address the dashboard listens on, e.g. `192.168.1.10` |
+| `DASHBOARD_PASSWORD` | *(unset)* | Turns on the sign-in page. Unset means no login |
+| `DASHBOARD_PASSWORD_FILE` | *(unset)* | Read the password from a file (Docker secrets). Overrides `DASHBOARD_PASSWORD` |
+| `DASHBOARD_USERNAME` | `admin` | Sign-in username |
+| `DASHBOARD_SECRET` | *(generated)* | Key used to sign session cookies. By default a random key is generated and kept in `/config/.dashboard-secret` |
 | `DISCOVERY_INTERVAL` | `60` | Seconds between network scans (minimum 10). `0` disables scanning |
 | `TZ` | `Etc/UTC` | Timezone for log timestamps |
 
@@ -155,6 +180,8 @@ root/etc/s6-overlay/s6-rc.d/  svc-aircast, svc-airupnp, svc-dashboard + log-* pi
 ```
 
 ## Changelog
+
+**Unreleased:** Optional sign-in page for the dashboard (`DASHBOARD_PASSWORD`), with signed session cookies, "keep me signed in", lockout after repeated failures, CSRF protection and a sign-out button. Without a password, the dashboard shows a banner warning that it is open.
 
 **v1.0.0 (2026-11-30):** First release of ui-airconnect as a new fork
 - New web dashboard with service status, bridged and available devices, live play state, and logs; JSON API; Docker healthcheck.
