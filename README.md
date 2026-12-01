@@ -201,7 +201,7 @@ root/etc/s6-overlay/s6-rc.d/  svc-aircast, svc-airupnp, svc-dashboard + log-* pi
 
 ## Changelog
 
-**Unreleased:** Restart buttons for each service and an auto-restart watchdog for devices that stay unbridged (`AUTO_RESTART*`), with restart history in the dashboard.
+**v1.2.0 (2026-12-01):** Restart buttons for each service and an auto-restart watchdog for devices that stay unbridged (`AUTO_RESTART*`), with restart history in the dashboard.
 
 **v1.1.0 (2026-11-30):** Optional sign-in page for the dashboard (`DASHBOARD_PASSWORD`), with signed session cookies, "keep me signed in", lockout after repeated failures, CSRF protection and a sign-out button. Without a password, the dashboard shows a banner warning that it is open.
 
