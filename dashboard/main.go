@@ -139,6 +139,7 @@ func healthcheck(c config) int {
 type App struct {
 	cfg       config
 	auth      *Auth
+	restarter *Restarter
 	logs      map[string]*ServiceLog
 	discovery *Discovery
 	hostname  string
@@ -147,6 +148,11 @@ type App struct {
 
 func serve(c config) {
 	app := &App{cfg: c, auth: NewAuth(c.Secret), logs: map[string]*ServiceLog{}, discovery: NewDiscovery(c.Interval)}
+	app.restarter = NewRestarter(loadWatchdogConfig())
+	app.discovery.OnScan = func() { app.restarter.Evaluate(app.buildStatus()) }
+	if wc := app.restarter.cfg; wc.Enabled && app.discovery.Enabled() {
+		log.Printf("auto-restart on: after %d scans unbridged, %s grace, %s cooldown", wc.Scans, wc.Grace, wc.Cooldown)
+	}
 	if app.auth.Enabled {
 		log.Printf("sign-in required (user %q)", app.auth.username)
 	} else {
@@ -206,6 +212,7 @@ func (a *App) routes() http.Handler {
 	mux.Handle("GET /api/status", req(http.HandlerFunc(a.handleStatus)))
 	mux.Handle("GET /api/logs", req(http.HandlerFunc(a.handleLogs)))
 	mux.Handle("POST /api/scan", req(http.HandlerFunc(a.handleScan)))
+	mux.Handle("POST /api/services/{key}/restart", req(http.HandlerFunc(a.handleRestart)))
 	mux.HandleFunc("GET /login", a.auth.handleLoginPage)
 	mux.HandleFunc("POST /login", a.auth.handleLogin)
 	mux.HandleFunc("POST /logout", a.auth.handleLogout)
@@ -254,6 +261,7 @@ type Device struct {
 	Added        *time.Time `json:"added,omitempty"`
 	LastEvent    *time.Time `json:"last_event,omitempty"`
 	LastSeen     *time.Time `json:"last_seen,omitempty"`
+	MissingScans int        `json:"missing_scans,omitempty"` // consecutive scans seen but not bridged
 }
 
 type Summary struct {
@@ -279,6 +287,7 @@ type Status struct {
 	Devices           []Device          `json:"devices"`
 	Summary           Summary           `json:"summary"`
 	Discovery         DiscoverySnapshot `json:"discovery"`
+	Watchdog          *WatchdogStatus   `json:"watchdog,omitempty"`
 }
 
 func normName(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
@@ -377,6 +386,15 @@ func (a *App) buildStatus() Status {
 		d.Model, d.Manufacturer = nd.Model, nd.Manufacturer
 	}
 
+	if a.restarter != nil {
+		ws := a.restarter.Snapshot()
+		ws.Enabled = ws.Enabled && a.discovery.Enabled()
+		st.Watchdog = &ws
+		for _, d := range byKey {
+			d.MissingScans = ws.MissingScan[d.Service+"|"+normName(d.Name)]
+		}
+	}
+
 	rank := map[string]int{"playing": 0, "connecting": 1, "paused": 2, "idle": 3, "unbridged": 4}
 	for _, k := range order {
 		d := *byKey[k]
@@ -455,4 +473,35 @@ func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, code, map[string]any{"healthy": st.Healthy, "services": st.Services})
+}
+
+func (a *App) handleRestart(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross-origin request rejected"})
+		return
+	}
+	key := r.PathValue("key")
+	var def *serviceDef
+	for i := range serviceDefs {
+		if serviceDefs[i].Key == key {
+			def = &serviceDefs[i]
+		}
+	}
+	if def == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown service"})
+		return
+	}
+	if !serviceEnabled(*def) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": def.Label + " is disabled"})
+		return
+	}
+	if err := a.restarter.Manual(key, a.auth.User(r)); err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, errTooSoon) {
+			code = http.StatusTooManyRequests
+		}
+		writeJSON(w, code, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "restarting " + key})
 }

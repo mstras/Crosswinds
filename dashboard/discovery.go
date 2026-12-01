@@ -53,6 +53,9 @@ type Discovery struct {
 	scanning bool
 
 	trigger chan struct{}
+
+	// OnScan, if set, is called after every completed scan.
+	OnScan func()
 }
 
 func NewDiscovery(interval time.Duration) *Discovery {
@@ -95,6 +98,9 @@ func (d *Discovery) Run(ctx context.Context) {
 			}
 		}
 		d.scan(ctx)
+		if d.OnScan != nil {
+			d.OnScan()
+		}
 		timer.Reset(d.interval)
 	}
 }

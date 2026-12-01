@@ -111,6 +111,31 @@
     display: grid; place-items: center; font-weight: 700; font-size: 12px; text-transform: uppercase; }
   .user form { margin: 0; }
   .btn.ghost { padding: 5px 10px; font-size: 12.5px; }
+  .svc-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .svc-actions .args { margin-top: 0; flex: 1; min-width: 0; }
+  .confirm { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 10px 12px;
+    border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13px; }
+  .confirm span { flex: 1; min-width: 200px; }
+  .btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .btn.danger:hover { filter: brightness(1.08); color: #fff; }
+  .inline-msg { margin-top: 10px; font-size: 12.5px; font-weight: 600; }
+  .inline-msg.bad { color: var(--bad); }
+  .inline-msg.ok { color: var(--ok); }
+  .spin { display: inline-block; width: 11px; height: 11px; border: 2px solid currentColor; border-right-color: transparent;
+    border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .watchdog { padding: 14px 16px; margin-bottom: 18px; }
+  .wd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .wd-head h2 { margin: 0; font-size: 15px; }
+  .wd-desc { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+  .wd-desc code { font-family: var(--mono); font-size: 12px; }
+  .history { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--line); }
+  .history li { display: flex; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .history li:last-child { border-bottom: 0; padding-bottom: 0; }
+  .history .when { color: var(--muted); font-size: 12px; width: 70px; flex: none; }
+  .history .what { flex: 1; min-width: 0; }
+  .history .why { color: var(--muted); }
+  .dsub .warn-text { color: var(--warn); font-weight: 600; }
   .notice { display: none; margin-bottom: 16px; padding: 10px 14px; border-radius: 10px; background: var(--warn-soft);
     color: var(--warn); font-size: 13px; }
   .notice b { font-weight: 650; }
@@ -163,6 +188,8 @@
 
   <div class="services" id="services"></div>
 
+  <div class="card watchdog" id="watchdog" hidden></div>
+
   <div class="card">
     <div class="section-head">
       <h2>Devices</h2>
@@ -205,6 +232,8 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
   let state = null, filter = "all", query = "";
+  // Per-service restart UI state, kept across the 3s re-renders.
+  const ui = { confirming: {}, restarting: {}, msg: {} };
 
   const ago = (iso) => {
     if (!iso) return "—";
@@ -251,10 +280,106 @@
           <div><span>Uptime</span><b>${p.running ? dur(p.uptime_seconds) : "—"}</b></div>
           <div><span>Memory</span><b>${p.running ? mem(p.rss_kb) : "—"}</b></div>
         </div>
-        ${svc.enabled ? `<div class="args" title="Launch arguments">${esc(svc.args)}${p.pid ? `  ·  pid ${p.pid}` : ""}${svc.restarts ? `  ·  ${svc.restarts} restart${svc.restarts > 1 ? "s" : ""}` : ""}</div>`
+        ${svc.enabled ? restartBlock(svc)
                       : `<div class="args">Disabled with ${svc.key.toUpperCase()}_VAR=kill</div>`}
       </div>`;
     }).join("");
+  }
+
+  function restartBlock(svc) {
+    const p = svc.process, k = svc.key;
+    const args = `<div class="args" title="Launch arguments">${esc(svc.args)}${p.pid ? `  ·  pid ${p.pid}` : ""}${svc.restarts ? `  ·  ${svc.restarts} restart${svc.restarts > 1 ? "s" : ""}` : ""}</div>`;
+    const r = ui.restarting[k];
+    if (r) {
+      // Done once a new process (different pid) is up, or after 30s.
+      if (p.running && p.pid && p.pid !== r.pid) {
+        delete ui.restarting[k];
+        ui.msg[k] = { cls: "ok", text: "Restarted. Devices will reappear as AirConnect rediscovers them.", until: Date.now() + 15000 };
+      } else if (Date.now() - r.at > 30000) {
+        delete ui.restarting[k];
+        ui.msg[k] = { cls: "bad", text: "The service did not come back within 30 seconds. Check the logs below.", until: Date.now() + 60000 };
+      } else {
+        return `<div class="svc-actions">${args}<button class="btn" disabled><span class="spin"></span>Restarting…</button></div>`;
+      }
+    }
+    if (ui.confirming[k]) {
+      const playing = svc.playing ? ` ${svc.playing} device${svc.playing > 1 ? "s are" : " is"} playing and will stop.` : "";
+      return `${args}<div class="confirm">
+        <span>Restart ${esc(svc.label)}? AirPlay targets disappear for a few seconds while devices are rediscovered.${playing}</span>
+        <button class="btn danger" data-restart-go="${k}">Restart</button>
+        <button class="btn" data-restart-cancel="${k}">Cancel</button>
+      </div>`;
+    }
+    const m = ui.msg[k] && ui.msg[k].until > Date.now() ? ui.msg[k] : null;
+    return `<div class="svc-actions">${args}<button class="btn" data-restart="${k}">Restart</button></div>
+      ${m ? `<div class="inline-msg ${m.cls}">${esc(m.text)}</div>` : ""}`;
+  }
+
+  async function doRestart(key) {
+    const svc = state && state.services.find(x => x.key === key);
+    delete ui.confirming[key];
+    delete ui.msg[key];
+    ui.restarting[key] = { pid: svc ? svc.process.pid : 0, at: Date.now() };
+    renderServices(state);
+    try {
+      const r = await fetch(`api/services/${encodeURIComponent(key)}/restart`, { method: "POST" });
+      if (r.status === 401) { location.href = "/login"; return; }
+      if (!r.ok) {
+        const e = await r.json().catch(() => ({}));
+        delete ui.restarting[key];
+        ui.msg[key] = { cls: "bad", text: e.error || `Restart failed (HTTP ${r.status})`, until: Date.now() + 20000 };
+      }
+    } catch (e) {
+      delete ui.restarting[key];
+      ui.msg[key] = { cls: "bad", text: "Could not reach the dashboard.", until: Date.now() + 20000 };
+    }
+    renderServices(state);
+    setTimeout(refresh, 1500);
+  }
+
+  $("services").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b || !state) return;
+    if (b.dataset.restart) { ui.confirming[b.dataset.restart] = true; renderServices(state); }
+    else if (b.dataset.restartCancel) { delete ui.confirming[b.dataset.restartCancel]; renderServices(state); }
+    else if (b.dataset.restartGo) { doRestart(b.dataset.restartGo); }
+  });
+
+  function renderWatchdog(s) {
+    const wd = s.watchdog, el = $("watchdog");
+    if (!wd) { el.hidden = true; return; }
+    el.hidden = false;
+    const labels = Object.fromEntries(s.services.map(x => [x.key, x.label]));
+    let pill, desc;
+    if (wd.enabled) {
+      pill = `<span class="pill ok"><span class="dot"></span>On</span>`;
+      desc = `Restarts a service when a device on your network stays unbridged for ${wd.scans} scans in a row
+        (about ${Math.max(1, Math.round(wd.scans * s.discovery.interval_seconds / 60))} min). Waits ${wd.grace_seconds >= 60 ? Math.round(wd.grace_seconds / 60) + " min" : wd.grace_seconds + "s"} after a start,
+        never interrupts playback, and backs off if a restart doesn't help.`;
+      const waiting = (wd.services || []).filter(x => x.next_eligible)
+        .map(x => `${labels[x.key] || x.key} can auto-restart again ${until(x.next_eligible)}`);
+      if (waiting.length) desc += ` <b>${waiting.map(esc).join(" · ")}.</b>`;
+      if (wd.ignore && wd.ignore.length) desc += ` Ignoring: ${wd.ignore.map(esc).join(", ")}.`;
+    } else {
+      pill = `<span class="pill idle"><span class="dot"></span>Off</span>`;
+      desc = s.discovery.enabled
+        ? `Turned off with <code>AUTO_RESTART=false</code>. You can still restart services by hand above.`
+        : `Needs network scanning (<code>DISCOVERY_INTERVAL</code> greater than 0). You can still restart services by hand above.`;
+    }
+    const hist = (wd.history || []).slice(0, 5).map(h => `<li>
+        <span class="when" title="${esc(new Date(h.time).toLocaleString())}">${ago(h.time)}</span>
+        <span class="what"><b>${esc(labels[h.service] || h.service)}</b> ${h.trigger === "auto" ? "auto-restarted" : "restarted" + (h.user ? " by " + esc(h.user) : "")}
+          <span class="why">· ${esc(h.reason)}</span>${h.error ? ` <span class="inline-msg bad">· failed: ${esc(h.error)}</span>` : ""}</span>
+      </li>`).join("");
+    el.innerHTML = `<div class="wd-head"><h2>Auto-restart</h2>${pill}</div>
+      <p class="wd-desc">${desc}</p>
+      ${hist ? `<ul class="history">${hist}</ul>` : ""}`;
+  }
+
+  function until(iso) {
+    const s = Math.max(0, (new Date(iso).getTime() - Date.now()) / 1000);
+    if (s < 60) return "in under a minute";
+    if (s < 3600) return `in ${Math.ceil(s / 60)} min`;
+    return `in ${Math.floor(s / 3600)}h ${Math.ceil(s % 3600 / 60)}m`;
   }
 
   function renderDevices(s) {
@@ -278,7 +403,11 @@
       const [cls, label, live] = STATUS[d.state] || STATUS.idle;
       const sub = d.bridged
         ? (d.airplay_name ? `AirPlay: ${esc(d.airplay_name)}` : "Available in AirPlay")
-        : (d.on_network ? "Seen on network, no AirPlay bridge" : "");
+        : (d.on_network ? "Seen on network, no AirPlay bridge" +
+            (d.missing_scans ? ` · <span class="warn-text">unbridged for ${d.missing_scans} scan${d.missing_scans > 1 ? "s" : ""}` +
+              (s.watchdog && s.watchdog.enabled && !(s.watchdog.ignore || []).includes(d.name.toLowerCase()) && d.missing_scans < s.watchdog.scans
+                ? `, auto-restart at ${s.watchdog.scans}` : "") + `</span>` : "")
+          : "");
       const model = [d.manufacturer, d.model].filter(Boolean).join(" ");
       const when = d.bridged ? (d.last_event || d.added) : d.last_seen;
       return `<tr>
@@ -320,6 +449,7 @@
     scan.title = s.discovery.enabled ? (s.discovery.last_scan ? "Last scan " + ago(s.discovery.last_scan) : "") : "Discovery disabled (DISCOVERY_INTERVAL=0)";
 
     renderServices(s);
+    renderWatchdog(s);
     renderDevices(s);
     $("footer").textContent = `Dashboard ${s.dashboard_version}` +
       (s.discovery.enabled ? ` · network scan every ${s.discovery.interval_seconds}s` + (s.discovery.last_scan ? `, last ${ago(s.discovery.last_scan)}` : "") : " · network scan disabled");
