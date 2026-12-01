@@ -51,6 +51,8 @@ docker run -d --name airconnect --net=host ghcr.io/mstras/ui-airconnect:latest
 | Services | Status, uptime, memory, PID, restarts, and launch arguments for AirCast (Chromecast) and AirUPnP (UPnP/Sonos) |
 | Devices | Every device AirConnect has bridged to AirPlay, its live state (**Playing**, **Paused**, **Connecting**, **Ready**), its IP address, and the AirPlay name it shows up as |
 | Not bridged | Cast and UPnP devices found on the network that AirConnect is *not* bridging. This usually means the service is disabled or the device is excluded in the config |
+| Restart | A **Restart** button on each service card, confirmed inline on the card. AirConnect then rediscovers every device |
+| Auto-restart | Restarts a service on its own when a device keeps showing up on the network but stays unbridged (see below), with a history of recent restarts |
 | Logs | The last 300 lines from each service, refreshed live |
 
 Where the data comes from:
@@ -65,10 +67,23 @@ Where the data comes from:
 | `GET /api/status` | Full status as JSON: services, devices, summary, and discovery |
 | `GET /api/logs?service=aircast\|airupnp&lines=N` | Recent log lines |
 | `POST /api/scan` | Start a network scan |
+| `POST /api/services/{aircast\|airupnp}/restart` | Restart a service (rate-limited to once every 10 seconds) |
 | `GET /login`, `POST /login`, `POST /logout` | Sign-in and sign-out (when a password is set) |
 | `GET /healthz` | `200` when every enabled service is running, `503` otherwise. Always public; details only when signed in |
 
 The image also has a Docker `HEALTHCHECK` (`airconnect-dashboard healthcheck`), so `docker ps` and Dockhand/Portainer show the container as unhealthy if AirConnect dies.
+
+### Restarting when devices drop off
+
+Sometimes AirConnect loses track of a speaker: it's still on the network, but it's gone from AirPlay. Restarting the service makes AirConnect rediscover everything. You can do that by hand with the **Restart** button on each service card, or let the watchdog do it for you:
+
+- After every network scan, the watchdog counts how many scans in a row each device has been **seen on the network but not bridged**.
+- When a device reaches `AUTO_RESTART_SCANS` (default 3, about 3 minutes), the service responsible for it (AirCast for Chromecasts, AirUPnP for UPnP/Sonos) is restarted.
+- It never restarts during the first `AUTO_RESTART_GRACE` seconds after a start, and never while anything on that service is playing, paused or connecting.
+- After an automatic restart, it waits `AUTO_RESTART_COOLDOWN` before trying again. If the restart didn't bridge the device, the wait doubles each time, up to 6 hours. A device AirConnect will never bridge therefore can't cause a restart loop.
+- Devices you have deliberately excluded in AirConnect's config can be listed in `AUTO_RESTART_IGNORE`.
+
+The dashboard's **Auto-restart** panel shows the watchdog's state and the last few restarts, and the reason for each. Unbridged devices show how many scans they have been missing. Auto-restart needs network scanning (`DISCOVERY_INTERVAL` greater than 0).
 
 ### Sign-in
 
@@ -104,7 +119,12 @@ Without a password, the dashboard stays open and shows a warning banner saying s
 | `DASHBOARD_PASSWORD_FILE` | *(unset)* | Read the password from a file (Docker secrets). Overrides `DASHBOARD_PASSWORD` |
 | `DASHBOARD_USERNAME` | `admin` | Sign-in username |
 | `DASHBOARD_SECRET` | *(generated)* | Key used to sign session cookies. By default a random key is generated and kept in `/config/.dashboard-secret` |
-| `DISCOVERY_INTERVAL` | `60` | Seconds between network scans (minimum 10). `0` disables scanning |
+| `DISCOVERY_INTERVAL` | `60` | Seconds between network scans (minimum 10). `0` disables scanning and auto-restart |
+| `AUTO_RESTART` | `true` | Restart a service automatically when devices stay unbridged. `false` leaves only the manual button |
+| `AUTO_RESTART_SCANS` | `3` | Consecutive scans a device must be seen but unbridged before a restart |
+| `AUTO_RESTART_GRACE` | `300` | Seconds after a service starts before auto-restart may act |
+| `AUTO_RESTART_COOLDOWN` | `900` | Minimum seconds between automatic restarts of a service. Doubles, up to 6 hours, when a restart doesn't help |
+| `AUTO_RESTART_IGNORE` | *(none)* | Comma-separated device names to never restart for, e.g. `Bedroom TV,Garage Sonos` |
 | `TZ` | `Etc/UTC` | Timezone for log timestamps |
 
 `-Z` (non-interactive) is always passed. With no variable set, `aircast` runs as `-Z` and `airupnp` as `-Z -l 1000:2000`.
@@ -180,6 +200,8 @@ root/etc/s6-overlay/s6-rc.d/  svc-aircast, svc-airupnp, svc-dashboard + log-* pi
 ```
 
 ## Changelog
+
+**Unreleased:** Restart buttons for each service and an auto-restart watchdog for devices that stay unbridged (`AUTO_RESTART*`), with restart history in the dashboard.
 
 **v1.1.0 (2026-11-30):** Optional sign-in page for the dashboard (`DASHBOARD_PASSWORD`), with signed session cookies, "keep me signed in", lockout after repeated failures, CSRF protection and a sign-out button. Without a password, the dashboard shows a banner warning that it is open.
 
