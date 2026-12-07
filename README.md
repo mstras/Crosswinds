@@ -246,7 +246,7 @@ root/etc/s6-overlay/s6-rc.d/  svc-aircast, svc-airupnp, svc-dashboard + log-* pi
 
 ## Changelog
 
-**Unreleased:** Renamed from **ui-airconnect** to **Crosswind**, with a new logo and icons, an image at `ghcr.io/mstras/crosswind` (still published under the old name too), a `crosswind` command, and branding throughout the dashboard and sign-in page.
+**v1.3.0 (2026-12-07):** Renamed from **ui-airconnect** to **Crosswind**, with a new logo and icons, an image at `ghcr.io/mstras/crosswind` (still published under the old name too), a `crosswind` command, and branding throughout the dashboard and sign-in page.
 
 **Unreleased:** Restart buttons for each service and an auto-restart watchdog for devices that stay unbridged (`AUTO_RESTART*`), with restart history in the dashboard.
 
