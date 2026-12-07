@@ -25,7 +25,11 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/${{ github.repository }}
+  # New name, plus the old ui-airconnect name so existing installs keep
+  # updating. Drop the second line once everyone has switched.
+  IMAGES: |
+    ghcr.io/mstras/crosswind
+    ghcr.io/mstras/ui-airconnect
 
 jobs:
   lint-test:
@@ -89,7 +93,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ${{ env.IMAGE }}
+          images: ${{ env.IMAGES }}
           tags: |
             # Releases (git tag v1.2.3) -> v1.2.3, v1.2, v1, latest
             type=semver,pattern=v{{version}}

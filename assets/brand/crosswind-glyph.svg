@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 10 52 44" role="img" aria-label="Crosswind">
+  <g fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round">
+    <path d="M10 24 H29 C35 24 35 15.5 29.5 16"/>
+    <path d="M10 32 H37"/>
+    <path d="M16 40 H27 C33 40 33 48.5 27.5 48"/>
+    <path d="M44.5 25 A9 9 0 0 1 44.5 39"/>
+    <path d="M50.5 19.5 A16 16 0 0 1 50.5 44.5" opacity=".6"/>
+  </g>
+</svg>

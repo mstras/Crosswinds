@@ -1,3 +1,3 @@
-module github.com/mstras/ui-airconnect/dashboard
+module github.com/mstras/crosswind/dashboard
 
 go 1.24
