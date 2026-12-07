@@ -1,6 +1,6 @@
 # Third-party notices
 
-ui-airconnect's own code is released under the MIT License (see `LICENSE`).
+Crosswind's own code is released under the MIT License (see `LICENSE`).
 The container image it builds also includes, or is built on, the following
 third-party components. Each one stays under its own license.
 
@@ -36,12 +36,12 @@ See the upstream repository for details.
 ## docker-airconnect (original project)
 
 - Project: https://github.com/1activegeek/docker-airconnect by Shawn Mix (1activegeek)
-- Relationship: ui-airconnect began as a fork of this repository. Most of it
+- Relationship: Crosswind began as a fork of this repository. Most of it
   has since been rewritten: the Dockerfile, s6 services, init hook, CI and
   documentation are new, and the dashboard was added. The service launch
   scripts still follow the original's structure and environment-variable
   interface (`AIRCAST_VAR`, `AIRUPNP_VAR`, `kill`).
-- License: the original repository has **no license file**. ui-airconnect's
+- License: the original repository has **no license file**. Crosswind's
   MIT License therefore applies only to the work in this fork and does not
   claim to relicense any of the original author's code.
 

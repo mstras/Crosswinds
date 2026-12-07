@@ -13,7 +13,7 @@ ARG VCS_REF=dev
 WORKDIR /src
 COPY dashboard/ ./
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w -X main.version=${VCS_REF}" -o /out/airconnect-dashboard .
+    go build -trimpath -ldflags="-s -w -X main.version=${VCS_REF}" -o /out/crosswind .
 
 # ---------------------------------------------------------------------------
 # AirConnect binaries for the target architecture.
@@ -57,9 +57,9 @@ RUN case "$TARGETARCH" in \
 FROM ghcr.io/linuxserver/baseimage-ubuntu:noble
 
 ARG VCS_REF
-LABEL org.opencontainers.image.title="ui-airconnect" \
-      org.opencontainers.image.description="AirConnect (AirPlay to Chromecast/UPnP/Sonos) with a status dashboard" \
-      org.opencontainers.image.source="https://github.com/mstras/ui-airconnect" \
+LABEL org.opencontainers.image.title="Crosswind" \
+      org.opencontainers.image.description="AirPlay to Chromecast, UPnP and Sonos (AirConnect) with a live dashboard" \
+      org.opencontainers.image.source="https://github.com/mstras/crosswind" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.revision="${VCS_REF}"
 
@@ -77,11 +77,14 @@ RUN apt-get update \
 
 COPY --from=airconnect /out/aircast-docker /out/airupnp-docker /usr/bin/
 COPY --from=airconnect /out/AIRCONNECT_VERSION /app/AIRCONNECT_VERSION
-COPY --from=dashboard /out/airconnect-dashboard /app/airconnect-dashboard
+COPY --from=dashboard /out/crosswind /app/crosswind
+# `crosswind` on PATH; the old name stays as an alias for existing scripts.
+RUN ln -s /app/crosswind /usr/local/bin/crosswind \
+ && ln -s /app/crosswind /app/airconnect-dashboard
 COPY root/ /
-COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/ui-airconnect/
+COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/crosswind/
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD ["/app/airconnect-dashboard", "healthcheck"]
+  CMD ["/app/crosswind", "healthcheck"]
 
 ENTRYPOINT ["/init"]

@@ -1,11 +1,11 @@
-// Command airconnect-dashboard serves a small web UI and JSON API showing
+// Command crosswind serves Crosswind's web UI and JSON API showing
 // whether AirConnect's services are running and which devices are bridged
 // to AirPlay, playing, or merely available on the network.
 //
 // Usage:
 //
-//	airconnect-dashboard serve        run the web server (default)
-//	airconnect-dashboard healthcheck  exit 0 if every enabled service runs
+//	crosswind serve        run the web server (default)
+//	crosswind healthcheck  exit 0 if every enabled service runs
 package main
 
 import (
@@ -98,7 +98,7 @@ func serviceArgs(d serviceDef) string {
 
 func main() {
 	log.SetFlags(0)
-	log.SetPrefix("[dashboard] ")
+	log.SetPrefix("[crosswind] ")
 	cmd := "serve"
 	if len(os.Args) > 1 {
 		cmd = os.Args[1]
@@ -208,7 +208,11 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
 	req := a.auth.Require
-	mux.Handle("GET /", req(http.FileServerFS(static)))
+	files := http.FileServerFS(static)
+	mux.Handle("GET /", req(files))
+	// Icons are public so the sign-in page can show them.
+	mux.Handle("GET /favicon.svg", files)
+	mux.Handle("GET /apple-touch-icon.png", files)
 	mux.Handle("GET /api/status", req(http.HandlerFunc(a.handleStatus)))
 	mux.Handle("GET /api/logs", req(http.HandlerFunc(a.handleLogs)))
 	mux.Handle("POST /api/scan", req(http.HandlerFunc(a.handleScan)))

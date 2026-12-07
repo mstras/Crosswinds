@@ -1,20 +1,38 @@
-# ui-airconnect
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/crosswind-lockup-dark.svg">
+    <img src="assets/brand/crosswind-lockup-light.svg" alt="Crosswind" height="72">
+  </picture>
+</p>
 
-[![Build](https://github.com/mstras/ui-airconnect/actions/workflows/build.yml/badge.svg)](https://github.com/mstras/ui-airconnect/actions/workflows/build.yml)
+<p align="center">
+  <b>Send AirPlay audio to Chromecast, UPnP &amp; Sonos, and see every speaker it reaches.</b>
+</p>
 
-[AirConnect](https://github.com/philippe44/AirConnect) by [philippe44](https://github.com/philippe44) in a container, with a **web dashboard** on top. AirConnect lets you send AirPlay audio to Chromecast, UPnP/DLNA and Sonos devices. The dashboard shows whether the bridge is running and which devices are connected, playing, or available on your network.
+<p align="center">
+  <a href="https://github.com/mstras/crosswind/actions/workflows/build.yml"><img src="https://github.com/mstras/crosswind/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <a href="https://github.com/mstras/crosswind/releases/latest"><img src="https://img.shields.io/github/v/release/mstras/crosswind" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
+</p>
+
+**Crosswind** runs [AirConnect](https://github.com/philippe44/AirConnect) by [philippe44](https://github.com/philippe44) in a container, with a **web dashboard** on top. AirConnect makes your Chromecast, UPnP/DLNA and Sonos speakers show up as AirPlay targets. Crosswind shows whether that bridge is running and which devices are connected, playing, or available on your network, and it can restart the bridge on its own when a speaker drops off.
+
+> **Formerly `ui-airconnect`.** Same project, new name. See [Migrating from ui-airconnect](#migrating-from-ui-airconnect).
 
 ## About this fork
 
-**ui-airconnect is a new, independently maintained project.** It is not the original `1activegeek/airconnect` image, and it is not maintained by its author. Report issues here, not upstream.
+**Crosswind is a new, independently maintained project.** It is not the original `1activegeek/airconnect` image, and it is not maintained by its author. Report issues here, not upstream.
 
 It began as a fork of [**docker-airconnect**](https://github.com/1activegeek/docker-airconnect) by [Shawn Mix (1activegeek)](https://github.com/1activegeek). For years that project was a reliable, always-current AirConnect image. Its contributors brought it to s6-overlay v3 and multi-arch builds, including [vandemjh](https://github.com/vandemjh), who refactored it to the s6 launch format. The `AIRCAST_VAR` / `AIRUPNP_VAR` / `kill` interface comes from that project and is kept here, so existing compose files keep working. If you find this useful, consider [supporting the original author](https://ko-fi.com/shawnmix) too.
 
 The bridge itself is [**AirConnect**](https://github.com/philippe44/AirConnect) by [philippe44](https://github.com/philippe44). This image only packages his prebuilt binaries. Bugs in how AirPlay audio reaches your speakers belong in his repository.
 
-What's different here: a web dashboard, a healthcheck, image tags that match the bundled AirConnect version, a rewritten build and CI, and images published to GHCR (`ghcr.io/mstras/ui-airconnect`) instead of Docker Hub.
+What's different here: a web dashboard, a healthcheck, image tags that match the bundled AirConnect version, a rewritten build and CI, and images published to GHCR (`ghcr.io/mstras/crosswind`) instead of Docker Hub.
 
-![Dashboard](docs/dashboard.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
+  <img src="docs/dashboard.png" alt="Crosswind dashboard">
+</picture>
 
 ## Quick start
 
@@ -22,9 +40,9 @@ AirConnect relies on multicast discovery (mDNS/SSDP), so the container **must us
 
 ```yaml
 services:
-  airconnect:
-    image: ghcr.io/mstras/ui-airconnect:latest
-    container_name: airconnect
+  crosswind:
+    image: ghcr.io/mstras/crosswind:latest
+    container_name: crosswind
     network_mode: host
     environment:
       - TZ=America/New_York
@@ -40,7 +58,7 @@ services:
 Then open **http://&lt;docker-host&gt;:8089**.
 
 ```bash
-docker run -d --name airconnect --net=host ghcr.io/mstras/ui-airconnect:latest
+docker run -d --name crosswind --net=host ghcr.io/mstras/crosswind:latest
 ```
 
 ## Dashboard
@@ -71,7 +89,7 @@ Where the data comes from:
 | `GET /login`, `POST /login`, `POST /logout` | Sign-in and sign-out (when a password is set) |
 | `GET /healthz` | `200` when every enabled service is running, `503` otherwise. Always public; details only when signed in |
 
-The image also has a Docker `HEALTHCHECK` (`airconnect-dashboard healthcheck`), so `docker ps` and Dockhand/Portainer show the container as unhealthy if AirConnect dies.
+The image also has a Docker `HEALTHCHECK` (`crosswind healthcheck`), so `docker ps` and Dockhand/Portainer show the container as unhealthy if AirConnect dies.
 
 ### Restarting when devices drop off
 
@@ -147,12 +165,39 @@ See the [AirConnect README](https://github.com/philippe44/AirConnect) for the fu
 
 > Avoid `-f <logfile>`. It sends AirConnect's output to a file instead of stdout, so the dashboard can no longer see devices or play state.
 
+## Migrating from ui-airconnect
+
+Nothing about how the container behaves has changed. Only the name is different.
+
+1. Change the image to `ghcr.io/mstras/crosswind:latest` (or `:v1`). Releases are still published under `ghcr.io/mstras/ui-airconnect` for now, so existing installs keep updating, but that name will be retired in a future release.
+2. Optionally rename the container or service to `crosswind`.
+3. **Environment variables are unchanged.** `AIRCAST_VAR`, `AIRUPNP_VAR`, `DASHBOARD_*`, `AUTO_RESTART*` and `/config` all work as before.
+4. **You'll be asked to sign in once.** The session cookie was renamed, so existing dashboard sessions end after the upgrade.
+5. **Old command name still works.** The binary is now `crosswind` (for example `docker exec crosswind crosswind healthcheck`), and `/app/airconnect-dashboard` remains as an alias.
+
+GitHub redirects the old repository URL to this one.
+
+## Brand assets
+
+The logo, icons and social card are in [`assets/brand/`](assets/brand):
+
+| File | Use |
+| --- | --- |
+| `crosswind-mark.svg` | App icon / favicon (gradient tile) |
+| `crosswind-glyph.svg` | Single-color mark (uses `currentColor`) |
+| `crosswind-lockup-light.svg` / `-dark.svg` | Icon + wordmark for light and dark backgrounds |
+| `crosswind-wordmark.svg` | Wordmark only (uses `currentColor`) |
+| `crosswind-icon-{16,32,180,512,1024}.png` | Raster icons |
+| `crosswind-social-preview.png` | 1280×640 GitHub social preview |
+
+The wordmark is set in Inter Display SemiBold and converted to outlines, so the SVGs don't depend on installed fonts. The colors are `#2f6fed` → `#16b8c9`.
+
 ## Versions and tags
 
 | Tag | Meaning |
 | --- | --- |
-| `latest` | Newest ui-airconnect release with the newest AirConnect, rebuilt weekly from `master` |
-| `v1.0.0`, `v1.0`, `v1` | ui-airconnect releases (this project's version, with a `v` prefix) |
+| `latest` | Newest Crosswind release with the newest AirConnect, rebuilt weekly from `master` |
+| `v1.0.0`, `v1.0`, `v1` | Crosswind releases (this project's version, with a `v` prefix) |
 | `1.12.4` (etc.) | Pinned to that exact AirConnect release (AirConnect's version, no prefix) |
 | `<branch>` / `pr-N` / `sha-xxxxxxx` | Development builds |
 
@@ -167,15 +212,15 @@ Images are built for `linux/amd64` and `linux/arm64`.
 ## Troubleshooting
 
 ```bash
-docker logs -f airconnect                  # both services, live
-docker exec airconnect airconnect-dashboard healthcheck
+docker logs -f crosswind                   # both services, live
+docker exec crosswind crosswind healthcheck
 curl -s http://localhost:8089/api/status | jq
 ```
 
 To run AirConnect interactively with debug logging:
 
 ```bash
-docker exec -it airconnect bash
+docker exec -it crosswind bash
 aircast-docker -d all=debug        # or airupnp-docker
 ```
 
@@ -201,6 +246,8 @@ root/etc/s6-overlay/s6-rc.d/  svc-aircast, svc-airupnp, svc-dashboard + log-* pi
 
 ## Changelog
 
+**v1.3.0 (2026-12-07):** Renamed from **ui-airconnect** to **Crosswind**, with a new logo and icons, an image at `ghcr.io/mstras/crosswind` (still published under the old name too), a `crosswind` command, and branding throughout the dashboard and sign-in page.
+
 **Unreleased:** Restart buttons for each service and an auto-restart watchdog for devices that stay unbridged (`AUTO_RESTART*`), with restart history in the dashboard.
 
 **v1.1.0 (2026-11-30):** Optional sign-in page for the dashboard (`DASHBOARD_PASSWORD`), with signed session cookies, "keep me signed in", lockout after repeated failures, CSRF protection and a sign-out button. Without a password, the dashboard shows a banner warning that it is open.
@@ -215,7 +262,7 @@ Changes before the fork (2021–2025) are in the [original project's changelog](
 
 ## License
 
-ui-airconnect's own code (the dashboard, Dockerfile, s6 services, scripts and docs) is released under the [MIT License](LICENSE).
+Crosswind's own code (the dashboard, Dockerfile, s6 services, scripts and docs) is released under the [MIT License](LICENSE).
 
 The image also includes third-party software that keeps its own license:
 
@@ -224,4 +271,4 @@ The image also includes third-party software that keeps its own license:
 | [AirConnect](https://github.com/philippe44/AirConnect) binaries (`aircast`, `airupnp`) | MIT, © philippe44 |
 | [LinuxServer.io Ubuntu base image](https://github.com/linuxserver/docker-baseimage-ubuntu) (s6-overlay, Ubuntu packages) | GPL-3.0 for the base image; bundled packages under their own licenses |
 
-The original [docker-airconnect](https://github.com/1activegeek/docker-airconnect) repository has no license file, so this project's MIT License covers only the work done in this fork. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details. Both files are also included in the image at `/usr/share/doc/ui-airconnect/`.
+The original [docker-airconnect](https://github.com/1activegeek/docker-airconnect) repository has no license file, so this project's MIT License covers only the work done in this fork. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details. Both files are also included in the image at `/usr/share/doc/crosswind/`.

@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	sessionCookie     = "airconnect_session"
+	sessionCookie     = "crosswind_session"
 	maxFailures       = 5
 	lockoutWindow     = 5 * time.Minute
 	defaultSessionTTL = 12 * time.Hour

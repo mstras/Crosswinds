@@ -1,4 +1,4 @@
 #!/usr/bin/with-contenv bash
 # shellcheck shell=bash
 exec 2>&1
-exec /app/airconnect-dashboard serve
+exec /app/crosswind serve
